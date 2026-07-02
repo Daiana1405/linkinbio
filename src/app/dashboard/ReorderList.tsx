@@ -71,11 +71,7 @@ export default function ReorderList({ posts }: { posts: Row[] }) {
         onSubmit={beforeSubmit}
         className="flex items-center gap-2"
       >
-        <input
-          ref={orderRef}
-          type="hidden"
-          name="order"
-        />
+        <input ref={orderRef} type="hidden" name="order" />
         <button
           type="submit"
           disabled={!changed || isPending}
@@ -114,6 +110,8 @@ export default function ReorderList({ posts }: { posts: Row[] }) {
                   src={item.image_url}
                   alt={item.title}
                   className="object-contain"
+                  sizes="(max-width: 896px) 33vw, 280px"
+                  quality={60}
                 />
               ) : (
                 <div className="w-full h-full grid place-items-center text-[10px] text-gray-400">
@@ -159,11 +157,7 @@ export default function ReorderList({ posts }: { posts: Row[] }) {
                   e.stopPropagation();
                 }}
               >
-                <input
-                  type="hidden"
-                  name="id"
-                  value={item.id}
-                />
+                <input type="hidden" name="id" value={item.id} />
                 <input
                   type="hidden"
                   name="image_path"

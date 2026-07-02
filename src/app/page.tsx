@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import GalleryClient from "./gallery-client";
 import VideoBanner from "@/components/VideoBanner";
 
-export const revalidate = 60;
+export const revalidate = 600;
 
 const PAGE_SIZE = 9;
 const MAX_VISIBLE_POSTS = 100;

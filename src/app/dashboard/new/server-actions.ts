@@ -1,8 +1,8 @@
 // src/app/dashboard/new/server-actions.ts
 "use server";
-
 import { z } from "zod";
 import { randomUUID } from "crypto";
+import sharp from "sharp";
 import { createClient } from "@/lib/supabase/server";
 
 export type CreatePostState = {
@@ -14,6 +14,12 @@ export type CreatePostState = {
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+// Matches the largest size the 3-column gallery will ever realistically render,
+// even on a retina display (33vw at a wide viewport, doubled for pixel density).
+const MAX_WIDTH = 1200;
+const JPEG_QUALITY = 78;
+const WEBP_QUALITY = 75;
 
 const schema = z.object({
   title: z.string().min(3).max(200),
@@ -35,7 +41,6 @@ export async function createPost(
   formData: FormData,
 ): Promise<CreatePostState> {
   const supabase = await createClient();
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -57,15 +62,49 @@ export async function createPost(
   if (file.size > MAX_BYTES)
     return { ok: false, message: "Image is too large (max 5 MB)" };
 
-  const safeName = file.name.replace(/[^\w.\-]+/g, "_");
-  const path = `${user.id}/${Date.now()}-${randomUUID()}-${safeName}`;
-
   // Netlify-safe: send ArrayBuffer
   const ab = await file.arrayBuffer();
+  const inputBuffer = Buffer.from(ab);
+
+  // Resize + re-encode before it ever reaches storage. This is the only
+  // place compression needs to happen, since the gallery always displays
+  // images at the same small grid size regardless of what was uploaded.
+  let outputBuffer: Buffer;
+  let outputContentType: string;
+  let outputExt: string;
+
+  try {
+    const image = sharp(inputBuffer).rotate(); // auto-orient from EXIF, then strip metadata
+    const metadata = await image.metadata();
+    const resized = image.resize({
+      width: MAX_WIDTH,
+      withoutEnlargement: true, // never upscale a smaller original
+    });
+
+    const useWebp = file.type === "image/webp" || metadata.hasAlpha === true;
+
+    if (useWebp) {
+      outputBuffer = await resized.webp({ quality: WEBP_QUALITY }).toBuffer();
+      outputContentType = "image/webp";
+      outputExt = "webp";
+    } else {
+      outputBuffer = await resized
+        .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
+        .toBuffer();
+      outputContentType = "image/jpeg";
+      outputExt = "jpg";
+    }
+  } catch {
+    return { ok: false, message: "Could not process image" };
+  }
+
+  const safeName = file.name.replace(/[^\w.\-]+/g, "_").replace(/\.[^.]+$/, ""); // strip original extension, we control it now
+  const path = `${user.id}/${Date.now()}-${randomUUID()}-${safeName}.${outputExt}`;
+
   const { error: upErr } = await supabase.storage
     .from("images")
-    .upload(path, ab, {
-      contentType: file.type || "application/octet-stream",
+    .upload(path, outputBuffer, {
+      contentType: outputContentType,
       upsert: false,
     });
   if (upErr) return { ok: false, message: upErr.message };
@@ -85,7 +124,6 @@ export async function createPost(
     })
     .select("id")
     .single();
-
   if (insErr) return { ok: false, message: insErr.message };
 
   return {

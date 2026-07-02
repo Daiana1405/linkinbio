@@ -11,12 +11,13 @@ const nextConfig: NextConfig = {
       },
     ],
     qualities: [60, 70, 75],
+    deviceSizes: [640, 750, 828, 1080, 1200],
+    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    minimumCacheTTL: 60 * 60 * 24 * 365, // 1 year
   },
-
-  // ✅ works across versions/runtimes (incl. Netlify runtime)
   experimental: {
     serverActions: {
-      bodySizeLimit: "10mb", // must be > your 5MB app limit
+      bodySizeLimit: "10mb",
     },
   },
 };
