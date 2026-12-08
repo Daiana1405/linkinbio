@@ -26,21 +26,40 @@ export async function saveOrder(
     return { ok: false, message: "Ordine invalidă" };
   }
 
-  for (let i = 0; i < ids.length; i++) {
-    const { error, data } = await supabase
-      .from("posts")
-      .update({ sort_index: i + 1 })
-      .eq("id", ids[i])
-      .select("id")
-      .maybeSingle();
+  if (ids.length === 0) return { ok: false, message: "Ordine invalidă" };
 
-    if (error) return { ok: false, message: error.message };
-    if (!data)
-      return {
-        ok: false,
-        message: "Nu s-a putut salva ordinea (permisiuni sau id invalid).",
-      };
+  // Updates run in parallel batches: one sequential request per post used to
+  // time out on Netlify, leaving only part of the list saved.
+  const BATCH = 20;
+  for (let start = 0; start < ids.length; start += BATCH) {
+    const results = await Promise.all(
+      ids.slice(start, start + BATCH).map((id, j) =>
+        supabase
+          .from("posts")
+          .update({ sort_index: start + j + 1 })
+          .eq("id", id)
+          .select("id")
+          .maybeSingle()
+      )
+    );
+
+    for (const { error, data } of results) {
+      if (error) return { ok: false, message: error.message };
+      if (!data)
+        return {
+          ok: false,
+          message: "Nu s-a putut salva ordinea (permisiuni sau id invalid).",
+        };
+    }
   }
+
+  // Posts not shown in the dashboard keep sort_index 0 and would otherwise
+  // jump in front of the reordered list, so push them behind it.
+  const { error: restErr } = await supabase
+    .from("posts")
+    .update({ sort_index: ids.length + 1 })
+    .not("id", "in", `(${ids.join(",")})`);
+  if (restErr) return { ok: false, message: restErr.message };
 
   revalidatePath("/");
   revalidatePath("/dashboard");

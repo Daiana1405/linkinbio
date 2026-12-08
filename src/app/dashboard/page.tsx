@@ -15,6 +15,9 @@ type Row = {
 
 export const revalidate = 0;
 
+// Same cap as the homepage: only these posts are ever visible publicly.
+const MAX_VISIBLE_POSTS = 100;
+
 export default async function DashboardPage() {
   const supabase = await createClient();
   const {
@@ -25,8 +28,9 @@ export default async function DashboardPage() {
   const { data, error } = await supabase
     .from("posts")
     .select("id,title,image_url,image_path,published,created_at,sort_index")
-    .order("sort_index", { ascending: true })
-    .order("created_at", { ascending: false });
+    .order("sort_index", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .range(0, MAX_VISIBLE_POSTS - 1);
 
   if (error) {
     return (
